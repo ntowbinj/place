@@ -183,18 +183,19 @@ if (window.AudioContext || window.webkitAudioContext) (function () {
 		var source = ctx.createBufferSource();
 		sources[channel + "" + note] = source;
 		source.buffer = audioBuffers[instrument + "" + note];
-		source.connect(ctx.destination);
 		///
 		if (ctx.createGain) { // firefox
 			source.gainNode = ctx.createGain();
 		} else { // chrome
 			source.gainNode = ctx.createGainNode();
 		}
-		var value = (velocity / 127) * (masterVolume / 127) * 2 - 1;
+		// One path through a gain set from the velocity: (v/127)^2, times 2 so that velocity 127
+		// sounds as loud as before. (This used to connect the source straight to the output as well
+		// as through an untouched gain node, so every note played at 2x whatever the velocity;
+		// noteOff cancelled the direct path by ramping the gain node to -1.)
+		var value = 2 * Math.pow(Math.max(0, Math.min(127, velocity)) / 127, 2) * (masterVolume / 127);
+		source.gainNode.gain.value = value;
 		source.gainNode.connect(ctx.destination);
-		//source.gainNode.gain.value = Math.max(-1, value);
-                //
-                //source.setTargetAtTime(Math.max(-1, value), ctx.currentTime, 15);
 		source.connect(source.gainNode);
 		if (source.noteOn) { // old api
 			source.noteOn(delay || 0);
@@ -214,8 +215,8 @@ if (window.AudioContext || window.webkitAudioContext) (function () {
 			// a 'release' parameter for ADSR like time settings."
 			// add { "metadata": { release: 0.3 } } to soundfont files
 			var gain = source.gainNode.gain;
-			gain.linearRampToValueAtTime(gain.value, delay);
-			gain.linearRampToValueAtTime(-1, delay + 0.2);
+			gain.setValueAtTime(gain.value, delay);
+			gain.linearRampToValueAtTime(0, delay + 0.2);
 		}
 		if (source.noteOff) { // old api
 			source.noteOff(delay + 0.3);

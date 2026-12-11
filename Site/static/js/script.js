@@ -25,7 +25,32 @@ var playListen = {
 var PLAYING_GROUP = 123;
 var TIMER_GROUP = 456;
 
+var MELODY = 'melody';
+var CHORD = 'chord';
+var BASSLINE = 'bassline';
+var modeInstructions = {};
+modeInstructions[MELODY] = 'PLAY IT BACK';
+modeInstructions[CHORD] = 'FIND THE NOTES';
+modeInstructions[BASSLINE] = 'PLAY BOTTOM NOTES';
+
+function loadMode() {
+    try {
+        var m = window.localStorage.getItem('earMode');
+        if (m === MELODY || m === CHORD || m === BASSLINE) {
+            return m;
+        }
+    } catch (e) {}
+    return MELODY;
+}
+
+function saveMode(m) {
+    try {
+        window.localStorage.setItem('earMode', m);
+    } catch (e) {}
+}
+
 var state = {
+    mode: loadMode(),
     timeouts: {},
     basePitch: 36,
     running: false,
@@ -325,7 +350,7 @@ function init() {
     globals.canvas = canvas;
     MIDI.loadPlugin({
         instrument: "acoustic_grand_piano",
-        soundfontUrl: "/static/js/MIDI.js/soundfont/",
+        soundfontUrl: ROOT + "/static/js/MIDI.js/soundfont/",
         callback: function() {
             loaded = true;
             $("#loader").hide();
@@ -385,11 +410,120 @@ function getStartStop() {
     return byId('startStop');
 }
 
+function showMode() {
+    $('.mode').each(function() {
+        $(this).toggleClass('active', $(this).data('mode') === state.mode);
+    });
+}
+
+function setMode(m) {
+    if (m === state.mode) {
+        return;
+    }
+    if (state.running) {
+        stop();
+    }
+    state.mode = m;
+    saveMode(m);
+    $('#level').text('');
+    showMode();
+    setUpDials();
+}
+
+// ---- difficulty dials (bass-line mode) -------------------------------------------------------
+// Five sliders the player can set; the algorithm keeps moving them with their results, and the
+// sliders follow (each batch of lessons comes with the dials it used).
+var DIAL_MODES = {};
+DIAL_MODES[BASSLINE] = true;
+
+var dialFormat = {
+    length: function(v) { return v + ' chords'; },
+    note_duration_millis: function(v) { return (v / 1000).toFixed(1) + ' s/chord'; },
+    wait_time_millis: function(v) { return Math.round(v / 1000) + ' s'; },
+    tolerance: function(v) { return v === 0 ? 'none' : v + ' extra'; },
+    emphasis: function(v) { return '+' + v + ' dB'; },
+    max_interval: function(v) { return v + ' (' + INTERVAL_NAMES[v] + ')'; }
+};
+var INTERVAL_NAMES = ['P1', 'm2', 'M2', 'm3', 'M3', 'P4', 'TT', 'P5', 'm6', 'M6', 'm7', 'M7', 'P8',
+                      'm9', 'M9', 'm10', 'M10', 'P11', 'TT+8', 'P12'];
+
+function dialInput(key) {
+    return $('#dials input[data-dial="' + key + '"]');
+}
+
+function dialValue(key) {
+    var v = +dialInput(key).val();
+    return key === 'note_duration_millis' ? -v : v;   // tempo slider: right is faster
+}
+
+function showDials(d) {
+    Object.keys(dialFormat).forEach(function(key) {
+        if (!(key in d)) return;
+        var input = dialInput(key);
+        if (!input.data('dragging')) {   // don't yank a slider out from under the player
+            input.val(key === 'note_duration_millis' ? -d[key] : d[key]);
+        }
+        $('#dials [data-show="' + key + '"]').text(dialFormat[key](d[key]));
+    });
+}
+
+function setUpDials() {
+    var on = !!DIAL_MODES[state.mode];
+    $('body').toggleClass('with-dials', on);
+    if (typeof resize === 'function' && globals.canvas) {
+        resize();
+    }
+    if (on) {
+        $.get(ROOT + '/dials', {mode: state.mode}, function(r) {
+            if (r.dials) showDials(r.dials);
+        });
+    }
+}
+
+function wireDials() {
+    $('#dials input').each(function() {
+        var input = $(this), key = input.data('dial');
+        input.on('input', function() {
+            input.data('dragging', true);
+            $('#dials [data-show="' + key + '"]').text(dialFormat[key](dialValue(key)));
+        });
+        input.on('change', function() {
+            input.data('dragging', false);
+            var values = {};
+            values[key] = dialValue(key);
+            $.post(ROOT + '/dials', {mode: state.mode, values: JSON.stringify(values)}, function(r) {
+                if (r.dials) showDials(r.dials);
+            }, 'json');
+            if (state.running) {
+                state.refetch = true;   // the next lesson uses the new setting
+            }
+        });
+    });
+}
+
 var superIrritatingHack = false;
 var startText = "START"; 
 var stopText = "STOP";
 function setUpCtrl() {
     var startStop = getStartStop();
+    wireDials();
+    setUpDials();
+    $('#skip').on('click', function(ev) {
+        ev.preventDefault();
+        if (state.skip) {
+            state.skip();
+        }
+    });
+    // phones: the dials live in a panel over the grid, opened and closed with DIALS
+    $('#dialsToggle').on('click', function(ev) {
+        ev.preventDefault();
+        $('body').toggleClass('dials-open');
+    });
+    showMode();
+    $('.mode').on('click', function(ev) {
+        ev.preventDefault();
+        setMode($(this).data('mode'));
+    });
     startStop.onclick = function() {
         if (!superIrritatingHack) {
             superIrritatingHack = true;
@@ -398,6 +532,7 @@ function setUpCtrl() {
         }
         var innerText = startStop.innerText;
         if (innerText === startText) {
+            $('body').removeClass('dials-open');   // phones: the panel covers the grid
             start();
         } else {
             console.log("stopping");
@@ -480,6 +615,9 @@ function finishBatch() {
 
 function startBatch(result) {
     setLevel(result.level);
+    if (result.dials) {
+        showDials(result.dials);
+    }
     doAllLessons(result.lessonList, finishBatch);
 }
 
@@ -502,7 +640,13 @@ function start() {
     run();
 }
 
+function showSkip() {
+    $('#skip').toggleClass('enabled', !!state.skip);
+}
+
 function stop() {
+    state.skip = null;
+    showSkip();
     if (state.playListen === playListen.PLAYING) {
         playState.stops++;
     }
@@ -564,6 +708,81 @@ function doPlayLessonResume(lesson, index, next) {
         upWithHintMaybe(pitch, isHint);
         timeout(PLAYING_GROUP,
             function() { doPlayLessonResume(lesson, index + 1, next); },
+            lesson.restMillis
+        );
+    }, lesson.noteDurationMillis);
+}
+
+// Chord mode: every note at once, nothing shown on the grid
+function doPlayChord(lesson, next) {
+    lesson.sequence.forEach(function(pitch) {
+        noteOn(pitch);
+    });
+    timeout(PLAYING_GROUP, function() {
+        lesson.sequence.forEach(function(pitch) {
+            noteOff(pitch);
+        });
+        timeout(PLAYING_GROUP, next, lesson.restMillis);
+    }, lesson.noteDurationMillis);
+}
+
+function showChord(lesson) {
+    lesson.sequence.forEach(function(pitch) {
+        var box = pitchToGrid[pitch];
+        if (box) {
+            box.border = true;
+            if (!(box.offset in globals.downBoxes)) {
+                box.draw();
+            }
+        }
+    });
+}
+
+// Bass-line mode: each chord in some inversion; lesson.sequence holds the bottom notes and
+// lesson.voicings the notes above them. The bottom note is lesson.emphasis dB louder than the
+// rest, less as the player improves. The first bottom note is shown on the grid, like melody
+// mode's hint.
+// Velocity v plays at gain (v/127)^2 (MIDI.js Plugin), so a ratio of r between velocities is
+// 40*log10(r) dB. A third of the boost raises the bottom note above EVEN_VELOCITY (reaching 127
+// at the 12 dB maximum), the rest lowers the others.
+var EVEN_VELOCITY = 100;
+
+function bassVelocities(db) {
+    db = db || 0;
+    var bottom = Math.min(127, EVEN_VELOCITY * Math.pow(10, db / 3 / 40));
+    var upper = Math.max(1, bottom * Math.pow(10, -db / 40));
+    return [bottom, upper];
+}
+
+function doPlayChordsResume(lesson, index, next) {
+    if (index >= lesson.sequence.length) {
+        next();
+        return;
+    }
+    var bottom = lesson.sequence[index];
+    var upper = lesson.voicings[index] || [];
+    var isHint = index < lesson.hintPrefix;
+    var box = pitchToGrid[bottom];
+    var vel = bassVelocities(lesson.emphasis);
+    var bottomVelocity = vel[0], upperVelocity = vel[1];
+    if (isHint && box) {
+        box.border = true;
+        box.drawAlt();
+    }
+    MIDI.noteOn(0, bottom, bottomVelocity, 0);
+    globals.downPitches[bottom] = 1;
+    upper.forEach(function(p) {
+        MIDI.noteOn(0, p, upperVelocity, 0);
+        globals.downPitches[p] = 1;
+    });
+    timeout(PLAYING_GROUP, function() {
+        noteOff(bottom);
+        upper.forEach(function(p) { noteOff(p); });
+        if (isHint && box) {
+            box.draw();
+        }
+        timeout(PLAYING_GROUP,
+            function() { doPlayChordsResume(lesson, index + 1, next); },
             lesson.restMillis
         );
     }, lesson.noteDurationMillis);
@@ -637,7 +856,54 @@ function removeUnisons(seq) {
     return ret;
 }
 
+// Chord mode: lesson.sequence.length + lesson.tolerance presses to hit every chord note, in any
+// order. Pressing a note that's already been found again doesn't use up a press.
+function chordProgress(recording, lesson) {
+    var found = {};
+    var nFound = 0;
+    var used = 0;
+    for (var i = 0; i < recording.notes.length; i++) {
+        var p = recording.notes[i];
+        if (found[p]) {
+            continue;
+        }
+        used++;
+        if (lesson.sequence.indexOf(p) >= 0) {
+            found[p] = true;
+            nFound++;
+        }
+    }
+    var allowed = lesson.sequence.length + lesson.tolerance;
+    return {
+        success: nFound === lesson.sequence.length,
+        left: allowed - used,
+        missing: lesson.sequence.length - nFound
+    };
+}
+
+function isChordDone(recording, lesson) {
+    var progress = chordProgress(recording, lesson);
+    if (progress.success) {
+        return {isDone: true, wait: globals.DONE_WAIT_SUCCESS, success: true};
+    }
+    // Already lost once there are fewer tries left than notes still to find
+    return {isDone: progress.left < progress.missing, wait: globals.DONE_WAIT_FAIL, success: false};
+}
+
+function showPressesLeft(recording, lesson) {
+    var el = $('#left');
+    if (lesson.mode !== CHORD || !recording) {
+        el.text('');
+        return;
+    }
+    var left = chordProgress(recording, lesson).left;
+    el.text(left + (left === 1 ? ' try' : ' tries'));
+}
+
 function isDone(recording, lesson) {
+    if (lesson.mode === CHORD) {
+        return isChordDone(recording, lesson);
+    }
     var doneLength = lesson.sequence.length + lesson.tolerance;
     var successResult = isSubsequenceGenerous(lesson.sequence, removeUnisons(recording.notes), doneLength);
     var success = successResult.success;
@@ -654,7 +920,7 @@ function isDone(recording, lesson) {
 
 function setLevel(level) {
     var levelElement = $('#level');
-    levelElement.text('level ' + level);
+    levelElement.text(state.mode === CHORD ? level + '% right' : 'level ' + level);
 }
 
 function listening() {
@@ -666,7 +932,7 @@ function listening() {
 
 function playing() {
     var instruction = $('#instruction');
-    instruction.text('PLAY IT BACK');
+    instruction.text(modeInstructions[state.mode]);
     //instruction.css({'color': colors.PLAY});
     state.playListen = playListen.PLAYING;
 }
@@ -755,10 +1021,12 @@ function doRecordResponse(lesson, finishRecording) {
     playState.recordingStartTime = unixtime();
     recording['notes'] = [];
     recording['noteTimes'] = [];
+    showPressesLeft(recording, lesson);
     var finalize = once(function(isDoneResult, ignoreRecording) {
         delete state.downHandlers[DOWN_HANDLER];
         between();
         timer.clear();
+        showPressesLeft(null, lesson);
         recording['passed'] = isDoneResult.success;
         if (!ignoreRecording) {
             playState.recordingBuffer[lesson.lessonKey] = recording;
@@ -769,15 +1037,27 @@ function doRecordResponse(lesson, finishRecording) {
         var ignore = playState.stops <= 2;
         finalize(isDone(recording, lesson), ignore);
     }
-    var finalizeAndContinue = function() {
-        var isDoneResult = isDone(recording, lesson);
+    var finalizeAndContinue = function(skipped) {
+        var isDoneResult = skipped === true
+            ? {isDone: true, wait: globals.DONE_WAIT_FAIL, success: false}
+            : isDone(recording, lesson);
+        state.skip = null;
+        showSkip();
         finalize(isDoneResult);
         if (isDoneResult.success) {
             correct();
         } else {
             incorrect();
+            if (lesson.mode === CHORD) {
+                showChord(lesson);
+            }
         }
-        if (recording.notes.length === 0) {
+        if (lesson.label) {
+            // the chord name(s), until the next lesson starts; the tune is in the tooltip
+            var short = lesson.label.split(' (')[0];
+            $('#left').text(short).attr('title', lesson.label).toggleClass('long', short.length > 16);
+        }
+        if (recording.notes.length === 0 && skipped !== true) {
             globals.consecutiveEmpties++;
             if (globals.consecutiveEmpties > 1) {
                 stop();
@@ -793,8 +1073,15 @@ function doRecordResponse(lesson, finishRecording) {
         );
     };
     var downHandler = function(offset) {
-        recording.notes.push(getPitch(offset));
+        var pitch = getPitch(offset);
+        recording.notes.push(pitch);
         recording.noteTimes.push(unixtime() - playState.recordingStartTime);
+        if (lesson.mode === CHORD) {
+            if (lesson.sequence.indexOf(pitch) >= 0) {
+                grid[offset].border = true;   // found notes stay lit (drawn on release)
+            }
+            showPressesLeft(recording, lesson);
+        }
         var isDoneResult = isDone(recording, lesson);
         if (isDoneResult.isDone) {
             clear(PLAYING_GROUP);
@@ -802,6 +1089,11 @@ function doRecordResponse(lesson, finishRecording) {
         }
     };
     state.downHandlers[DOWN_HANDLER] = downHandler;
+    state.skip = function() {   // the SKIP button: give up on this one (recorded as a fail)
+        clear(PLAYING_GROUP);
+        finalizeAndContinue(true);
+    };
+    showSkip();
     timeout(
         PLAYING_GROUP,
         finalizeAndContinue,
@@ -813,21 +1105,25 @@ function flushRecordingBuffer() {
     if ($.isEmptyObject(playState.recordingBuffer)) {
         return;
     }
-    postJson("/recording", playState.recordingBuffer);
+    postJson(ROOT + "/recording", playState.recordingBuffer);
     playState.recordingBuffer = {};
 }
 
 function doLesson(lesson, next) {
+    $('#left').text('');
     listening();
     setGrid(lesson);
     var startLesson = function() {
-        doPlayLessonResume(
-            lesson,
-            0,
-            function() {
-                doRecordResponse(lesson, next);
-            }
-        );
+        var respond = function() {
+            doRecordResponse(lesson, next);
+        };
+        if (lesson.mode === CHORD) {
+            doPlayChord(lesson, respond);
+        } else if (lesson.mode === BASSLINE) {
+            doPlayChordsResume(lesson, 0, respond);
+        } else {
+            doPlayLessonResume(lesson, 0, respond);
+        }
     }
     timeout(PLAYING_GROUP, startLesson, 500);
 }
@@ -837,7 +1133,8 @@ function doAllLessons(lessonList, finish) {
 }
 
 function doAllLessonsResume(lessonList, index, finish) {
-    if (index >= lessonList.length) {
+    if (index >= lessonList.length || state.refetch) {
+        state.refetch = false;   // dials changed: drop the rest of this batch
         finish();
         return;
     }
@@ -873,12 +1170,12 @@ function run() {
     if (!state.running) {
         return;
     }
-    state.lessonReqId = getCancelably("/lessons", {}, startBatch);
+    state.lessonReqId = getCancelably(ROOT + "/lessons", {mode: state.mode}, startBatch);
 }
 
 function postJson(path, data, success) {
     $.post(
-        "/recording",
+        ROOT + "/recording",
         {json: JSON.stringify(data)}, // why :(
         success,
         'json'
@@ -887,7 +1184,7 @@ function postJson(path, data, success) {
 
 function event(ev) {
     $.post(
-        "/event/" + ev
+        ROOT + "/event/" + ev
     );
 }
 

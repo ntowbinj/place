@@ -19,8 +19,9 @@
         {% for f in ['js/Window/DOMLoader.XMLHttp', 'inc/Base64', 'inc/base64binary'] %}
         <script src="{{ url_for('static', filename='js/MIDI.js/' ~ f ~ '.js') }}"></script>
         {% endfor %}
-        <script type="text/javascript" src="http://code.jquery.com/jquery-latest.min.js"></script>
-        <script type="text/javascript" src="{{ url_for('static', filename='build/script.bundle8.js') }}"></script>
+        <script type="text/javascript" src="https://code.jquery.com/jquery-1.11.1.min.js"></script>
+        <script>var ROOT = {{ request.script_root|tojson }};</script>
+        <script type="text/javascript" src="{{ url_for('static', filename='js/script.js') }}"></script>
         <script type="text/javascript" src="{{ url_for('static', filename='js/tinycolor.js') }}"></script>
     </head>
     <body>
@@ -29,14 +30,30 @@
         </div>
         <div id="loader"></div>
         <div id="ctrlWrapper" style="visibility: hidden">
+            <div id="dials">
+                <label>chords <input type="range" data-dial="length" min="2" max="8" step="1"><span data-show="length"></span></label>
+                <label>tempo <input type="range" data-dial="note_duration_millis" min="-3000" max="-400" step="50"><span data-show="note_duration_millis"></span></label>
+                <label>time to answer <input type="range" data-dial="wait_time_millis" min="4000" max="40000" step="1000"><span data-show="wait_time_millis"></span></label>
+                <label>wrong notes allowed <input type="range" data-dial="tolerance" min="0" max="4" step="1"><span data-show="tolerance"></span></label>
+                <label>bottom note boost <input type="range" data-dial="emphasis" min="0" max="12" step="1"><span data-show="emphasis"></span></label>
+                <label>largest leap <input type="range" data-dial="max_interval" min="2" max="19" step="1"><span data-show="max_interval"></span></label>
+            </div>
             <div id="ctrl">
                 <a id="startStop" class="buttn">START</a>
+                <div id="modes">
+                    <a class="mode" href="#" data-mode="melody">MELODY</a>
+                    <a class="mode" href="#" data-mode="chord">CHORD</a>
+                    <a class="mode" href="#" data-mode="bassline">BASS</a>
+                </div>
                 <div id="status">
                     <span id="instruction"></span>
                     <br/>
                     <span id="timer"></span>
+                    <span id="left"></span>
                     <span id="level"></span>
                 </div>
+                <a id="dialsToggle" class="dials-toggle" href="#">DIALS</a>
+                <a id="skip" class="skip" href="#" title="Give up on this one (counts as wrong)">SKIP</a>
                 <a class="demo" href="https://youtu.be/sZvSrBl832Y">demo<br>video</a>
             </div>
         </div>

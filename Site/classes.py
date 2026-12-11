@@ -12,12 +12,16 @@ lesson_fields = [
     'max_interval',
     'hint_prefix',
     'length',
-    'sequence'
+    'sequence',
+    'mode',
+    'label',
+    'voicings',
+    'emphasis'      # bass-line mode: how much louder the bottom note is (MIDI velocity)
 ]
 
 all_lesson_fields = ['lesson_id'] + lesson_fields
-LessonCreate = namedtuple('LessonCreate', lesson_fields)
-Lesson = namedtuple('Lesson', all_lesson_fields)
+LessonCreate = namedtuple('LessonCreate', lesson_fields, defaults=(None,))
+Lesson = namedtuple('Lesson', all_lesson_fields, defaults=(None,))
 
 user_fields = [
     'create_time',
@@ -33,12 +37,16 @@ lesson_factory_fields = [
     'note_duration_millis',
     'hint_prefix',
     'length',
-    'span'
+    'span',
+    'emphasis',
+    'wait_time_millis',
+    'tolerance'
 ]
 
 LessonFactory = namedtuple(
     'LessonFactory',
-    lesson_factory_fields
+    lesson_factory_fields,
+    defaults=(None, None, None)   # emphasis, wait_time_millis, tolerance: bass-line mode only
 )
 
 recording_fields = [

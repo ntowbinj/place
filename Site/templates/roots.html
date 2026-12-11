@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Root Motion</title>
+    <style>
+        :root {
+            --bg: #1b1d1f; --panel: #26292c; --line: #3a3e42; --text: #e8e6e1; --muted: #9a9890;
+            --accent: #8f8; --accent-dim: #2f4f2f; --wrong: #ff8f6b; --wrong-dim: #4f2f26;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg); color: var(--text);
+               font: 15px/1.4 'Roboto Mono', ui-monospace, monospace; }
+        main { max-width: 640px; margin: 0 auto; padding: 24px 16px 40px; }
+        h1 { font-size: 18px; font-weight: 500; margin: 0 0 4px; }
+        .sub { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
+        button { font: inherit; background: var(--panel); color: var(--text); border: 1px solid var(--line);
+                 border-radius: 6px; padding: 10px 14px; cursor: pointer; }
+        button:hover:not(:disabled) { border-color: var(--muted); }
+        button:disabled { opacity: .45; cursor: default; }
+        button.primary { background: var(--accent-dim); border-color: var(--accent); }
+        .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+        .controls label { color: var(--muted); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+        input[type=range] { accent-color: var(--accent); width: 110px; }
+        .answers { display: grid; grid-template-columns: 56px repeat(5, 1fr); gap: 8px; align-items: center; }
+        .answers .dir { color: var(--muted); font-size: 13px; }
+        .answers button { padding: 14px 0; font-size: 17px; }
+        .answers .tt { grid-column: 2 / -1; }
+        .answers button.right { background: var(--accent-dim); border-color: var(--accent); }
+        .answers button.wrong { background: var(--wrong-dim); border-color: var(--wrong); }
+        .feedback { min-height: 64px; margin: 20px 0 8px; padding: 12px 14px; border-radius: 8px;
+                    background: var(--panel); border: 1px solid var(--line); }
+        .feedback .verdict { font-size: 17px; }
+        .feedback .verdict.ok { color: var(--accent); }
+        .feedback .verdict.no { color: var(--wrong); }
+        .feedback .detail { color: var(--muted); font-size: 13px; margin-top: 4px; }
+        .score { color: var(--muted); font-size: 13px; margin-top: 18px; }
+        table { border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+        td, th { padding: 3px 10px 3px 0; text-align: left; font-weight: normal; }
+        th { color: var(--muted); }
+        .status { color: var(--muted); font-size: 13px; min-height: 18px; margin-top: 10px; }
+        @media (max-width: 420px) {
+            .answers { grid-template-columns: 40px repeat(5, 1fr); gap: 6px; }
+            .answers button { font-size: 15px; padding: 12px 0; }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Root motion</h1>
+    <p class="sub">Two chords from a standard, with the bass holding each root. Name how far the bass moves.</p>
+
+    <div class="controls">
+        <button id="play" class="primary" disabled>Play</button>
+        <button id="next" disabled>Next</button>
+        <label><input type="checkbox" id="chords" checked> piano chords</label>
+        <label>piano volume <input type="range" id="pianovol" min="0" max="1.5" step="0.05" value="0.5"></label>
+    </div>
+
+    <div class="answers" id="answers">
+        <span class="dir">up</span>
+        <button data-s="1">m2</button><button data-s="2">M2</button><button data-s="3">m3</button>
+        <button data-s="4">M3</button><button data-s="5">P4</button>
+        <span class="dir">down</span>
+        <button data-s="-1">m2</button><button data-s="-2">M2</button><button data-s="-3">m3</button>
+        <button data-s="-4">M3</button><button data-s="-5">P4</button>
+        <span class="dir"></span>
+        <button data-s="6" class="tt">tritone</button>
+    </div>
+
+    <div class="feedback" id="feedback"><div class="detail">Press Play.</div></div>
+    <div class="score" id="score"></div>
+    <div class="status" id="status">Loading sounds…</div>
+</main>
+<script>var ROOT = {{ request.script_root|tojson }};</script>
+<script src="{{ url_for('static', filename='js/band/sampler.js') }}"></script>
+<script src="{{ url_for('static', filename='js/band/arranger.js') }}"></script>
+<script src="{{ url_for('static', filename='js/roots.js') }}"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@ google.charts.load('current', {packages: ['corechart', 'line']});
 google.charts.setOnLoadCallback(drawBackgroundColor);
 
 function drawBackgroundColor() {
-    $.get("/get-progress", {}, function(result) {
+    $.get(ROOT + "/get-progress", {mode: (/[?&]mode=(\w+)/.exec(location.search) || [])[1] || "melody"}, function(result) {
         console.log(result);
         {
             var data = new google.visualization.DataTable();

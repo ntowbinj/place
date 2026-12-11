@@ -4,3 +4,7 @@ venv/
 config.py
 run.py
 Site/static/build/
+ear.db
+__pycache__/
+Site/data/standards.json
+Site/data/bass_model.json
