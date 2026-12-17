@@ -292,18 +292,23 @@ function getBoxFromCoord(xy) {
                 this.bounds.wh.y - 2 * offset
             );
         },
-        down: function(skipDraw) {
+        down: function(skipDraw, silent) {   // silent: heard from the mic, already sounding
             if (!this.checkActive()) {
-                return;
+                return false;
             }
-            noteOn(pitch);
+            if (!silent) {
+                noteOn(pitch);
+            }
             if (!skipDraw) {
                 this.drawAlt();
             }
             globals.downBoxes[this.offset] = 1;
+            return true;
         },
-        up: function() {
-            noteOff(pitch);
+        up: function(silent) {
+            if (!silent) {
+                noteOff(pitch);
+            }
             this.draw();
             delete globals.downBoxes[this.offset];
         }
@@ -508,6 +513,7 @@ function setUpCtrl() {
     var startStop = getStartStop();
     wireDials();
     setUpDials();
+    setUpMic();
     $('#skip').on('click', function(ev) {
         ev.preventDefault();
         if (state.skip) {
@@ -670,6 +676,111 @@ function noteOn(v) {
 function noteOff(v) {
     MIDI.noteOff(0, v, 0); 
     delete globals.downPitches[v];
+    globals.appQuietAt = unixtime() + MIC_QUIET_MILLIS;
+}
+
+// ---- playing on a real piano (mic.js) -----------------------------------------------------------
+// A note heard by the mic goes down on the grid like a tap (same drawing, same downHandlers) but
+// without the synth. The mic is ignored while the app is sounding and for a moment after, so it
+// doesn't answer with the app's own notes.
+var MIC_QUIET_MILLIS = 500;
+globals.appQuietAt = 0;
+
+function micGated() {
+    return !canUserPlayNotes() || Object.keys(globals.downPitches).length > 0 ||
+        unixtime() < globals.appQuietAt;
+}
+
+function micDown(pitch) {
+    showHeard(pitch);
+    var box = pitchToGrid && pitchToGrid[pitch];
+    if (!box || micGated()) {
+        return;
+    }
+    if (box.offset in globals.downBoxes) {
+        box.up(true);
+    }
+    if (!box.down(false, true)) {
+        return;   // outside the active span, like a tap there
+    }
+    for (var k in state.downHandlers) {
+        state.downHandlers[k](box.offset);
+    }
+}
+
+function micUp(pitch) {
+    var box = pitchToGrid && pitchToGrid[pitch];
+    if (box && box.offset in globals.downBoxes) {
+        box.up(true);
+    }
+}
+
+var micLevel = 0, micHeard = '';
+
+function showHeard(pitch) {
+    micHeard = micNoteName(pitch);
+    showMic();
+}
+
+function showMic() {
+    var b = $('#mic');
+    b.toggleClass('on', Mic.on);
+    b.find('.label').text(Mic.on ? 'MIC ' + (micHeard || '\u25CF') : 'MIC');
+}
+
+function micMeter() {
+    if (!Mic.on) {
+        $('#mic .meter').css('width', 0);
+        return;
+    }
+    // level in dB relative to full scale, -60..0 -> 0..100%
+    var db = 20 * Math.log10(Math.max(micLevel, 1e-6));
+    $('#mic .meter').css('width', Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + '%');
+    requestAnimationFrame(micMeter);
+}
+
+function startMic() {
+    return Mic.start().then(function() {
+        micHeard = '';
+        showMic();
+        requestAnimationFrame(micMeter);
+    }).catch(function(e) {
+        Mic.stop();
+        alert('Could not use the microphone: ' + (e && e.message || e) +
+              (window.isSecureContext ? '' : ' (the page has to be served over https)'));
+    });
+}
+
+function setUpMic() {
+    var b = $('#mic');
+    if (!Mic.supported()) {
+        b.addClass('disabled').attr('title', 'This browser (or an http page) has no microphone access');
+        return;
+    }
+    Mic.onNote = micDown;
+    Mic.onNoteOff = micUp;
+    Mic.isGated = micGated;
+    Mic.onLevel = function(l) { micLevel = l; };
+    Mic.onState = showMic;
+    b.on('click', function(ev) {
+        ev.preventDefault();
+        if (Mic.on) {
+            Mic.stop();
+            micHeard = '';
+            showMic();
+        } else {
+            startMic();
+        }
+    });
+    if (Mic.wanted()) {
+        // it was on last time: turn it back on at the first tap (audio needs a user gesture)
+        $(document).one('click touchend', function(ev) {
+            if (!Mic.on && !$(ev.target).closest('#mic').length) {
+                startMic();
+            }
+        });
+    }
+    showMic();
 }
 
 function allNotesOff() {

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pitch Lab</title>
+    <style>
+        :root {
+            --bg: #1b1d1f; --panel: #26292c; --line: #3a3e42; --text: #e8e6e1; --muted: #9a9890;
+            --accent: #8f8; --accent-dim: #2f4f2f; --wrong: #ff8f6b; --raw: #7fb2ff; --warn: #ffd36b;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg); color: var(--text);
+               font: 14px/1.4 'Roboto Mono', ui-monospace, monospace; }
+        main { max-width: 980px; margin: 0 auto; padding: 20px 16px 40px; }
+        h1 { font-size: 18px; font-weight: 500; margin: 0 0 4px; }
+        .sub { color: var(--muted); font-size: 13px; margin: 0 0 16px; max-width: 760px; }
+        button { font: inherit; background: var(--panel); color: var(--text); border: 1px solid var(--line);
+                 border-radius: 6px; padding: 9px 14px; cursor: pointer; }
+        button.primary { background: var(--accent-dim); border-color: var(--accent); }
+        .controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-bottom: 14px; }
+        .controls label { color: var(--muted); font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+        .controls output { color: var(--text); min-width: 36px; }
+        input[type=range] { accent-color: var(--accent); width: 110px; }
+        .readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+        .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-width: 0; }
+        .card .v.wrap { white-space: normal; font-size: 15px; }
+        .card .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+        .card .v { font-size: 22px; margin-top: 2px; white-space: nowrap; }
+        .card .v.big { font-size: 34px; color: var(--accent); }
+        .card .s { color: var(--muted); font-size: 12px; }
+        .cents { position: relative; height: 8px; background: var(--line); border-radius: 4px; margin-top: 6px; }
+        .cents i { position: absolute; top: -3px; width: 3px; height: 14px; background: var(--raw); left: 50%; }
+        .cents b { position: absolute; top: -3px; width: 1px; height: 14px; background: var(--muted); left: 50%; }
+        .plot { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; padding: 6px 8px 4px; }
+        .plot .title { color: var(--muted); font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap; }
+        .plot .title span::before { content: ''; display: inline-block; width: 10px; height: 3px; margin-right: 5px; vertical-align: middle; background: var(--c); }
+        canvas { display: block; width: 100%; }
+        #keys { height: 56px; }
+        #roll { height: 300px; }
+        #fluxc { height: 120px; }
+        #levelc { height: 90px; }
+        .log { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px;
+               max-height: 240px; overflow: auto; font-size: 12px; }
+        .log div { padding: 1px 0; white-space: nowrap; }
+        .log .on { color: var(--accent); } .log .drop { color: var(--wrong); } .log .off { color: var(--muted); }
+        .status { color: var(--warn); font-size: 13px; min-height: 18px; margin: 4px 0 10px; }
+        @media (max-width: 520px) { #roll { height: 240px; } .card .v.big { font-size: 28px; } }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Pitch lab</h1>
+    <p class="sub">The microphone note detection that MIC uses on the grid, with its insides shown. Play single
+        notes on a piano. A note starts at an onset (the flux crossing its threshold), then counts once a few pitch
+        readings agree. Nothing here is recorded.</p>
+
+    <div class="controls">
+        <button id="toggle" class="primary">Start mic</button>
+        <button id="clear">Clear</button>
+        <label>onset margin <input type="range" id="fluxDelta" min="0.5" max="10" step="0.5"><output id="fluxDeltaV"></output></label>
+        <label>min clarity <input type="range" id="minClarity" min="0.5" max="0.98" step="0.02"><output id="minClarityV"></output></label>
+        <label>compression <input type="range" id="gammaLog" min="-2" max="0" step="0.25"><output id="gammaV"></output></label>
+        <label><input type="checkbox" id="freeze"> freeze</label>
+    </div>
+    <div class="status" id="status"></div>
+
+    <div class="readouts">
+        <div class="card"><div class="k">detected note</div><div class="v big" id="note">–</div><div class="s" id="noteHow">&nbsp;</div></div>
+        <div class="card"><div class="k">raw pitch</div><div class="v" id="raw">–</div>
+            <div class="cents"><b></b><i id="centsBar"></i></div><div class="s" id="rawCents">&nbsp;</div></div>
+        <div class="card"><div class="k">clarity</div><div class="v" id="clarity">–</div><div class="s">readings below the minimum are ignored</div></div>
+        <div class="card"><div class="k">level</div><div class="v" id="level">–</div><div class="s" id="floor">&nbsp;</div></div>
+        <div class="card"><div class="k">piano tuning</div><div class="v" id="tuning">–</div><div class="s">learned from the notes so far</div></div>
+        <div class="card"><div class="k">audio path</div><div class="v wrap" id="path">–</div><div class="s" id="rate">&nbsp;</div></div>
+    </div>
+
+    <div class="plot"><canvas id="keys"></canvas></div>
+    <div class="plot">
+        <div class="title"><span style="--c: var(--raw)">raw pitch (brighter = clearer)</span><span style="--c: var(--accent)">detected note</span><span style="--c: var(--wrong)">onset dropped</span></div>
+        <canvas id="roll"></canvas>
+    </div>
+    <div class="plot">
+        <div class="title"><span style="--c: #c9a6ff">onset flux</span><span style="--c: var(--warn)">threshold</span><span style="--c: var(--accent)">onset</span></div>
+        <canvas id="fluxc"></canvas>
+    </div>
+    <div class="plot">
+        <div class="title"><span style="--c: var(--text)">level (dBFS)</span><span style="--c: var(--muted)">noise floor</span></div>
+        <canvas id="levelc"></canvas>
+    </div>
+    <div class="log" id="log"></div>
+</main>
+<script>var ROOT = {{ request.script_root|tojson }};</script>
+<script src="{{ url_for('static', filename='js/mic.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pitchlab.js') }}"></script>
+</body>
+</html>

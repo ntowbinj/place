@@ -21,6 +21,7 @@
         {% endfor %}
         <script type="text/javascript" src="https://code.jquery.com/jquery-1.11.1.min.js"></script>
         <script>var ROOT = {{ request.script_root|tojson }};</script>
+        <script type="text/javascript" src="{{ url_for('static', filename='js/mic.js') }}"></script>
         <script type="text/javascript" src="{{ url_for('static', filename='js/script.js') }}"></script>
         <script type="text/javascript" src="{{ url_for('static', filename='js/tinycolor.js') }}"></script>
     </head>
@@ -53,6 +54,7 @@
                     <span id="level"></span>
                 </div>
                 <a id="dialsToggle" class="dials-toggle" href="#">DIALS</a>
+                <a id="mic" class="mic" href="#" title="Play the answers on a piano: the microphone listens for the notes"><span class="meter"></span><span class="label">MIC</span></a>
                 <a id="skip" class="skip" href="#" title="Give up on this one (counts as wrong)">SKIP</a>
                 <a class="demo" href="https://youtu.be/sZvSrBl832Y">demo<br>video</a>
             </div>

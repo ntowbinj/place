@@ -1,10 +1,12 @@
 
-/* Phones: the dials are a panel over the bottom of the grid, opened with DIALS (under the status
-   box) and closed by it or by START. Only the control row needs room. */
+/* Phones: a second row under the status box holds MIC and (bass-line mode) DIALS. The dials are a
+   panel over the bottom of the grid, opened with DIALS and closed by it or by START. */
+#ctrlWrapper,
 body.with-dials #ctrlWrapper {
     height: 270px;
 }
 
+#canvasDiv,
 body.with-dials #canvasDiv {
     bottom: 270px;
 }
@@ -12,9 +14,9 @@ body.with-dials #canvasDiv {
 body.with-dials .dials-toggle {
     display: block;
     position: absolute;
-    left: 458px;
+    left: 708px;
     top: 186px;
-    width: 480px;
+    width: 230px;
     box-sizing: border-box;
     padding: 8px 0 6px;
     border-radius: 2px;

@@ -150,6 +150,12 @@ def roots():
     return render_template('roots.html')
 
 
+@app.route("/pitch")
+def pitch():
+    """Test page for the microphone pitch detection (static/js/mic.js) with its internals shown."""
+    return render_template('pitch.html')
+
+
 @app.route("/bass-model")
 def bass_model():
     """The learned walking-bass model (tools/train_bass_model.py), for static/js/band/arranger.js."""

@@ -226,3 +226,43 @@ body.with-dials #canvasDiv {
 .dials-toggle {
     display: none;
 }
+
+/* MIC: answer on a real piano. A level meter fills the button from the left while it listens. */
+.mic {
+    position: absolute;
+    left: 458px;
+    top: 186px;
+    width: 230px;
+    box-sizing: border-box;
+    overflow: hidden;
+    padding: 8px 0 6px;
+    border-radius: 2px;
+    background-color: #333;
+    color: #ccc;
+    text-align: center;
+    text-decoration: none;
+    font-size: 34px;
+}
+
+.mic .meter {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 6px;
+    width: 0;
+    background-color: #8f8;
+}
+
+.mic .label {
+    position: relative;
+}
+
+.mic.on {
+    background-color: #2f4f2f;
+    color: white;
+}
+
+.mic.disabled {
+    opacity: 0.4;
+    cursor: default;
+}
